@@ -48,6 +48,7 @@ run test_rules_json_commit_guard_node.js
 # post57b: applying a retained JSON draft must not revert settings committed after the draft started
 run test_rules_json_apply_guard_node.js
 run test_rules_json_apply_guard_dom_node.js
+run test_settings_draw_failure_recovery_dom_node.js
 # post56: candidate regressions; see review package for execution scope
 run test_rules_json_navigation_dom_node.js
 run test_save_settings_draft_dom_node.js
@@ -118,6 +119,8 @@ run test_roster_qual_preservation_dom_node.js
 run test_settings_import_node.js
 run test_profile_shift_import_atomic_dom_node.js
 run test_month_shift_import_atomic_dom_node.js
+run test_list_settings_import_atomic_dom_node.js
+run test_list_settings_merge_atomic_dom_node.js
 run test_duplicate_roster_row_preservation_dom_node.js
 run test_profile_alias_uniqueness_dom_node.js
 run test_report_change_identity_node.js
@@ -146,6 +149,8 @@ run test_profile_count_preservation_dom_node.js
 run test_profile_minimum_preservation_dom_node.js
 # post64: a blank shift minimum beside a written one is the fixed count (settings screen, model, summary; DOM substitute)
 run test_partial_minimum_fixed_dom_node.js
+# post65: a first-level day-type minimum keeps its meaning through the settings read-back (DOM substitute)
+run test_daytype_minimum_readback_dom_node.js
 run test_profile_null_ideal_preservation_dom_node.js
 run test_profile_empty_ideal_preservation_dom_node.js
 run test_profile_pending_input_dom_node.js
@@ -281,6 +286,8 @@ run test_fixed_only_busy_supply_node.js "$HP"
 run test_fixed_only_targets_node.js "$HP"
 run test_variable_capacity_node.js "$HP"
 run test_partial_minimum_solver_node.js "$HP"
+# post65: the same read-back down to the solver (DOM substitute, real HiGHS)
+run test_daytype_minimum_readback_solver_dom_node.js "$HP"
 run test_optional_slot_lint_node.js "$HP"
 run test_count_limits_node.js "$HP"
 if [ -x "$PY" ]; then

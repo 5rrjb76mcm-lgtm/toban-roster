@@ -154,6 +154,9 @@ details.rulesum h4{margin:10px 0 2px} details.rulesum ul{margin:2px 0 6px 1.2em}
 .dc-ake{background:#e8e8e8;color:#555;font-weight:normal} .dc-paid{background:#d8f0e0;color:#1f5c33;font-weight:normal}
 
 .box.warn { border-color: #d9822b; background: #fff6ec; }
+/* 設定タブの表を描けないとき: 表の箱と切り替えを隠し、知らせと JSON の欄だけを見せる */
+#settings.drawfail > .setmodes, #settings.drawfail > [data-modepane] { display: none; }
+#settingsDrawFail { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* 施設の部品の記号（職員別カレンダー）と日付の見出し（日ごとの区分・予定） */
 .calsym{font-size:15px;line-height:1.1;white-space:nowrap} .calsym sup,.calsym sub{font-size:9px} .calres{margin-left:4px;padding:0 3px;border-radius:3px;background:#eef3ff}

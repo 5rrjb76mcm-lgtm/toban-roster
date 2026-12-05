@@ -108,7 +108,29 @@
     const ed = $("#rulesJson");
     if (!hasPendingRulesJsonDraft()) { ed.value = JSON.stringify(state.rules, null, 1); if (ed.dataset) delete ed.dataset.pluginDraft; rulesJsonInputBaseline = null; rulesJsonDraftBaseText = null; }
   }
+  // 設定に、設定タブの表に描けない値があっても、アプリを止めない（起動・タブの切り替え・編集のあとの描き直しのどこでも）。
+  // 表の代わりに知らせを出し、「詳細（JSONで直接編集）」の欄にいまの設定を入れて開く（そこで直して「JSONを反映」）。設定と保存には触れない。
+  // 描けなかったときは Error を返す（例外にしない）。描けたときは何も返さない。
+  let drawFailure = null;
+  function settingsDrawFailure() { return drawFailure; } // いま設定タブを描けていないなら、その理由（Error）。描けていれば null
   function renderSettings() {
+    let failure = null; try { drawSettings(); } catch (e) { failure = e instanceof Error ? e : new Error(String(e)); }
+    const pane = $("#settings"), box = $("#settingsDrawFail");
+    if (pane?.classList) pane.classList.toggle("drawfail", !!failure); if (box) { box.hidden = !failure; box.textContent = ""; }
+    if (!failure) { drawFailure = null; return; }
+    // 途中まで描いた表・前の設定の表は残さない。古い表を読み戻すと、いまの設定と混ざって保存される（readSettings も、この間は読まない）
+    for (const id of ["doctorTable", "historyCleanupBody", "hardRules", "weightsTable", "profileBuilder"]) { const el = $("#" + id); if (el) el.innerHTML = ""; }
+    let why = failure.message; try { T.requireListSettings?.(state.rules); } catch (e) { why = e && e.message || why; } // どの項目かを言える検査があれば、その文で知らせる
+    drawFailure = Object.assign(new Error(why), { cause: failure });
+    if (box) box.textContent = T.t("設定に、設定タブで表示できない値があります（{err}）。月の入力はそのまま残っています。下の「詳細（JSONで直接編集）」で直して「JSONを反映」を押してください", { err: why });
+    try { renderUndo(); syncRulesJson(); const details = $("#rulesJson")?.closest?.("details"); if (details) details.open = true; } catch (e) { /* 知らせを優先する */ }
+    // 知らせが画面の外や、上に貼り付いた見出しの帯の下にあれば、見える位置へ送る（JSON の欄で直している最中は動かさない）
+    if (box && pane && !pane.hidden && document.activeElement?.id !== "rulesJson" && typeof box.scrollIntoView === "function") {
+      const r = box.getBoundingClientRect(), top = document.querySelector("header")?.getBoundingClientRect?.().bottom || 0;
+      if (r.top < top || r.bottom > window.innerHeight) box.scrollIntoView({ block: "center" }); }
+    return drawFailure;
+  }
+  function drawSettings() {
     const R = state.rules, L = s => T.term(s, R);
     renderSettingsRoster();
     const W = R.weights || {};
@@ -395,12 +417,16 @@
         if (shifts.length) R.profile.shifts = shifts; }
       // 1 枠の人数: 入力欄に出した数だけを読む。日の種別ごとの人数（欄に出せず、値だけ見せているもの）は前の値をそのまま残す
       const workOld = ((R.profile || {}).positions || {}).work, posOld = workOld ?? {}, isObj = v => !!v && typeof v === "object";
-      const kept = {}; document.querySelectorAll("#shiftTbl [data-countkeep]").forEach(x => {
+      const kept = {}; let minRootShown = false; document.querySelectorAll("#shiftTbl [data-countkeep]").forEach(x => {
         const [attr, k] = x.dataset.countkeep.split(":"), field = { count: "count", countmin: "min", countideal: "ideal" }[attr];
         let v = profileCountOf(field === "count" ? profileWorkCount(posOld) : posOld[field], k);
         // Direct day-type work may also contain min/ideal or metadata. Only count keys
         // belong inside a new canonical count; other fields remain work siblings.
         if (field === "count" && posOld.count === undefined && v === posOld) v = Object.fromEntries(["weekday", "off_days"].filter(key => posOld[key] !== undefined).map(key => [key, posOld[key]]));
+        // 1 段目に日の種別で書いた下限（{ weekday: 1 } など）は、自分の値を持たない勤務帯すべてに当たり、書いていない日の種別は
+        // 固定（モデル）。勤務帯の下に複製すると入れ子になり、入れ子の中の書いていない日の種別は 1 なので、意味が変わる。
+        // 複製せず、下で 1 段目のまま残す
+        if (field === "min" && isObj(v) && v === posOld.min) { minRootShown = true; return; }
         if (isObj(v)) (kept[field] ||= {})[k] = JSON.parse(JSON.stringify(v));
       });
       const maxOf = v => isObj(v) ? Math.max(v.weekday == null ? 1 : +v.weekday || 0, v.off_days == null ? 1 : +v.off_days || 0) : (v ?? 1);
@@ -416,6 +442,8 @@
       let minimumEdited = false;
       const minInputs = [...document.querySelectorAll("#shiftTbl input[data-countmin]")];
       const mins = Object.assign({}, kept.min); minInputs.forEach(x => { if (noteStaffingEdit(x)) minimumEdited = true; if (x.value !== "") mins[x.dataset.countmin] = Math.max(0, Math.min(maxOf(count[x.dataset.countmin]), +x.value || 0)); });
+      // 1 段目の日の種別の下限（値を見せているもの）は、1 段目のまま引き継ぐ。欄のある勤務帯の値は、上のとおり勤務帯のキーに書く
+      if (minRootShown) for (const key of ["weekday", "off_days"]) if (posOld.min[key] !== undefined) mins[key] = JSON.parse(JSON.stringify(posOld.min[key]));
       // 下限を書いていない勤務帯は、ほかに書いた値があれば固定（モデル）。触っていない空欄の勤務帯の意味は保つ: その勤務帯が
       // 「1 名から」だった（min はあるがその勤務帯の値が無い、または明示的に空）なら、明示的な空（元の値か null）を書いて、
       // 隣の勤務帯の編集で固定に変わらないようにする。利用者が消した空欄は書かない（＝固定に戻る）。空でない値が残らなければ従来どおり min を外す
@@ -424,6 +452,8 @@
         const own = isObj(posOld.min) && Object.prototype.hasOwnProperty.call(posOld.min, k) ? posOld.min[k] : undefined;
         if (own !== undefined) mins[k] = own; else if (!T.workerMinUnwritten(posOld.min, k, false)) mins[k] = null;
       }
+      // 1 段目を残した下限は、キーの並びも保存値のままにする（触っていない値を並べ替えない）。新しく書いたキーは後ろ
+      if (minRootShown) { const order = Object.keys(posOld.min), at = key => order.indexOf(key) + 1 || order.length + 1; for (const [key, value] of Object.entries(mins).sort((a, b) => at(a[0]) - at(b[0]))) { delete mins[key]; mins[key] = value; } }
       const idealEdited = new Set(), ideals = Object.assign({}, kept.ideal); document.querySelectorAll("#shiftTbl input[data-countideal]").forEach(x => {
         const edited = noteStaffingEdit(x) || x.dataset.idealEdited === "1", k = x.dataset.countideal;
         if (edited) { staffingEdited = true; idealEdited.add(k); }
@@ -617,6 +647,7 @@ ${candidates.length ? `<ul>${candidates.map((c, i) => `<li><label><input type="r
     return `${name} ${k}`;
   }
   function readSettings(undoLabel) {
+    if (drawFailure) return; // 表を描けていない間は、読み戻すものが無い（空の表を読んで、名簿や規則を消さない）
     const R = state.rules; let roleEdit;
     // Reject before any readback, plug-in hook, save or Undo entry. Keep unrelated pending inputs.
     const planned = [...document.querySelectorAll("#doctorTable tr[data-i]")].map(tr => ({ tr,
@@ -897,6 +928,8 @@ ${candidates.length ? `<ul>${candidates.map((c, i) => `<li><label><input type="r
     if (!rules.doctors.every(d => d && typeof d === "object" && !Array.isArray(d) && typeof d.name === "string" && d.name.trim())) throw new Error(T.t("勤務表データの設定（rules）の{person}一覧に、氏名の無い要素があります"));
     const historical = historicalImportNames(rules);
     if (historical.length) throw new Error(T.t("履歴・前月の記録にある氏名を新たに含むため、設定を読み込みませんでした: {who}。同じ本人なら、先に名簿の「追加」で確認してから、もう一度読み込んでください。別人なら、読み込む設定で別の氏名にしてください", { who: historical.join(T.nameSep()) }));
+    // 設定タブが表に描けない形（一覧でない composition、null の要素など）も、複製の上で、置き換える前に断る（T.requireListSettings）
+    T.requireListSettings(rules);
     T.fillDefaultRules(rules); T.normalizeMonth(month, rules);
     // Reject unsupported shift definitions on the clone, before saving or rendering live state.
     // Keep the raw definitions (including metadata); numeric errors remain repairable in settings.
@@ -1189,7 +1222,12 @@ ${candidates.length ? `<ul>${candidates.map((c, i) => `<li><label><input type="r
       const ed = $("#rulesJson"); ed.value = JSON.stringify(state.rules, null, 1); if (ed.dataset) delete ed.dataset.pluginDraft; rulesJsonInputBaseline = null; rulesJsonDraftBaseText = null;
     });
     // 反映の確認は窓口（A.transition: 進行中の保存を待つ）の中、置き換える直前に行う。止めたときは設定・草稿・Undo・保存状態のどれにも触れない。
-    $("#btnApplyRules").addEventListener("click", () => A.transition("data", () => { const stop = rulesJsonApplyStop(); if (stop) { alert(stop); return false; } try { const prepared = prepareRulesImport(JSON.parse($("#rulesJson").value)); pushUndo("JSON の反映"); { const ed = $("#rulesJson"); if (ed.dataset) delete ed.dataset.pluginDraft; rulesJsonInputBaseline = null; rulesJsonDraftBaseText = null; } state.rules = prepared.rules; state.month = prepared.month; A.save(); renderSettings(); A.renderSettingsMonth(); A.renderDoctor(); A.toast(T.t("JSONを反映しました")); } catch (e) { alert(T.t("JSONの形式が不正です: {err}", { err: e })); } }));
+    $("#btnApplyRules").addEventListener("click", () => A.transition("data", () => { const stop = rulesJsonApplyStop(); if (stop) { alert(stop); return false; } // 「JSONの形式が不正です」は、反映していないときだけ出す。反映したあとの描画の失敗は、別の文で知らせる（設定は置き換わっていて、「元に戻す」で戻せる）
+      let prepared; try { prepared = prepareRulesImport(JSON.parse($("#rulesJson").value)); } catch (e) { alert(T.t("JSONの形式が不正です: {err}", { err: e })); return; }
+      pushUndo("JSON の反映"); { const ed = $("#rulesJson"); if (ed.dataset) delete ed.dataset.pluginDraft; rulesJsonInputBaseline = null; rulesJsonDraftBaseText = null; } state.rules = prepared.rules; state.month = prepared.month; A.save();
+      // 描けなかったことを例外ではなく Error の戻り値で知らせる renderSettings でも、同じに扱う
+      let failed = null; try { const r = renderSettings(); if (r instanceof Error) failed = r; A.renderSettingsMonth(); A.renderDoctor(); } catch (e) { failed = e; }
+      if (!failed) A.toast(T.t("JSONを反映しました")); else { try { renderUndo(); } catch (e) { /* 知らせを優先する */ } alert(T.t("JSONを反映しましたが、設定タブに表示できない値があります（{err}）。「元に戻す」で反映前に戻せます", { err: failed && failed.message || String(failed) })); } }));
     // 既定に戻すのは重みだけ（医師の表・版の表記・その他の設定はそのまま）
     $("#settings").addEventListener("click", ev => { if (ev.target.id === "btnLoadProfile") loadProfileById($("#setProfile").value); });    $("#btnResetRules").addEventListener("click", () => { if (confirm(T.t("調整目標の重みを既定（配布時の値）に戻します。{person}の表や他の設定は変わりません"))) { pushUndo("重みを既定に戻す"); state.rules.weights = JSON.parse(JSON.stringify(T.DEFAULT_RULES.weights || {})); A.save(); renderSettings(); A.toast(T.t("重みを既定に戻しました")); } });
   }
@@ -1209,5 +1247,5 @@ ${candidates.length ? `<ul>${candidates.map((c, i) => `<li><label><input type="r
     A.save(); A.renderAll();
     A.toast(T.t("施設プロファイルを「{name}」にしました。名簿と規則を確認し、この施設の月を新しく作ってください", { name }));
   }
-  Object.assign(A, { hasPendingRulesJsonDraft, rulesJsonDraftBase, rulesJsonApplyStop, hasPendingSettingsDrafts, renderSettings, bindSettings, loadProfileById, profileForExport, renameDoctor, removeDoctor, readSettings, clearUndo, pushUndo, undo }); // 他のファイルから使う関数
+  Object.assign(A, { hasPendingRulesJsonDraft, rulesJsonDraftBase, rulesJsonApplyStop, hasPendingSettingsDrafts, renderSettings, settingsDrawFailure, bindSettings, loadProfileById, profileForExport, renameDoctor, removeDoctor, readSettings, clearUndo, pushUndo, undo }); // 他のファイルから使う関数
 })(globalThis.T = globalThis.T || {}, globalThis.T.app = globalThis.T.app || {});

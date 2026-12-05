@@ -102,6 +102,21 @@
     for (const base of DEFAULT_SHIFTS) if (!out.some(o => o.id === base.id)) out.push(Object.assign({}, base, { labelRaw: base.label, oncall: true })); // 書かれていない帯は既定のまま
     return out;
   }
+  // 一覧で書く設定の形の検査。設定タブが表に描けない形（一覧のはずの項目が一覧でない、一覧の要素が null）を、外から設定を採り入れる入口で、
+  // 置き換える前・保存する前に断る。規則を使っているかどうかは見ない（使っていない間に読めた値が、あとで規則に印を付けたときに描けなくなるため）。
+  // 断るのは描けない形だけ。空の一覧・null・項目なし、forbid_sequence の 1 件の入れ物の省略形、fixed_tags・day_flags・closure・forbid_sequence の
+  // 一覧でない値や文字列の要素、数値の誤り（設定の画面で直せる）は、今までどおり受け付ける。知らせには項目の名前と値の種類だけを出す（値は出さない）。
+  // plugins_off の文字列と空の値（""・0・false）は断らない（描ける。以前からの動きのまま。test_plugins_off_preservation_dom_node.js）。ただし、一覧としては扱われない:
+  // ファイル名を文字列で書くと、計算は部分一致（pluginOff の includes）でそのプラグインを外し、設定タブの印は「有効」になり、次の読み戻しが印から作り直すので、項目ごと消える（印が 1 つも出ていないときは、読み戻しは触らない）。
+  function requireListSettings(rules) {
+    const plain = x => !!x && typeof x === "object" && !Array.isArray(x), R = plain(rules) ? rules : {}, P = plain(R.profile) ? R.profile : {}, cal = plain(P.calendar) ? P.calendar : {};
+    const say = (s, v) => T.t ? T.t(s, v) : s.replace(/\{(\w+)\}/g, (m, k) => v && v[k] !== undefined ? String(v[k]) : m);
+    for (const [key, v] of [["composition", R.composition], ["plugins_off", R.plugins_off], ["profile.shifts", P.shifts]])
+      if (v !== undefined && v !== null && !Array.isArray(v) && !(key === "plugins_off" && (typeof v === "string" || !v))) throw new Error(say("設定の {key} は一覧（[ ] で囲んだ形）で書いてください。いまは" + (plain(v) ? "{ }（入れ物）" : typeof v === "number" ? "数" : typeof v === "string" ? "文字列" : "true / false") + "です。空にするときは [] と書きます", { key })); // 訳は、値の種類ごとの 4 つの文（lang/*.json）
+    for (const [key, v] of [["composition", R.composition], ["forbid_sequence", R.forbid_sequence], ["profile.calendar.closure", cal.closure], ["profile.fixed_tags", P.fixed_tags], ["profile.day_flags", P.day_flags]])
+      if (Array.isArray(v) && v.includes(null)) throw new Error(say("設定の {key} の {n} 番目が null です。その要素を消すか、{ } で囲んだ形で書いてください", { key, n: v.indexOf(null) + 1 }));
+    return rules;
+  }
 
   // 月の休みの最低日数。実務では暦の日数で決まる（変形労働時間制）ので、既定は暦から計算する。
   //   所定労働日数 = floor(暦日数 × 週の所定労働時間 / 7 / 1日の所定労働時間)、休みの日数 = 暦日数 − 所定労働日数
@@ -1088,7 +1103,7 @@
     for (const c of (rules || {}).composition || []) { add(c.qual); add(c.not_qual); } for (const d of (rules || {}).doctors || []) for (const q of [].concat(d.quals || [])) add(q); return out; };
   T.isMultiWork = rules => SHIFT_IDS.some(k => workerCount(rules, k, true) > 1 || workerCount(rules, k, false) > 1); // 1 枠に複数名を置く施設か
   T.staffingWritten = staffingWritten; T.workerMinUnwritten = workerMinUnwritten; // 設定画面の読み戻しが、下限の「書いていない勤務帯」をモデルと同じ決まりで見るため
-  T.DEFAULT_ROLES = DEFAULT_ROLES; T.roleLabels = roleLabelsOf; T.normalizeRolesOf = normalizeRoles; T.normalizeShiftsOf = normalizeShifts; T.DEFAULT_SHIFTS = DEFAULT_SHIFTS;
+  T.DEFAULT_ROLES = DEFAULT_ROLES; T.roleLabels = roleLabelsOf; T.normalizeRolesOf = normalizeRoles; T.normalizeShiftsOf = normalizeShifts; T.requireListSettings = requireListSettings; T.DEFAULT_SHIFTS = DEFAULT_SHIFTS;
   T.RULE_DEFS = RULE_DEFS; T.RULE_BY_ID = RULE_BY_ID; T.STATE_JA = STATE_JA; T.ruleState = ruleState;
 
   // ---- 規則の要約 ----
