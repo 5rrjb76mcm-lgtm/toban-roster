@@ -60,7 +60,8 @@
     A.ensureMonth(state.month); // 設定の欠損補完と月データの整形（保存データが古い版でも落ちない）
     window.addEventListener("unhandledrejection", ev => { const r = ev.reason; A.toast(T.t("処理に失敗しました: {err}", { err: (r && r.message || r) })); });
     initLang();
-    A.bindSettingsMonth(); A.bindDoctor(); A.bindFixed(); A.bindSettings(); renderAll();
+    // 起動時の描画が失敗しても、開始画面・タブ・ボタンの用意まで進める（保存されている状態は、読むだけで変えない）
+    let drawError = null; A.bindSettingsMonth(); A.bindDoctor(); A.bindFixed(); A.bindSettings(); try { renderAll(); } catch (e) { drawError = e; }
     A.restoreFolder();
     window.addEventListener("beforeunload", ev => { if (A.isDirty() || A.hasPendingRulesJsonDraft?.() || A.hasPendingInputDrafts?.() || A.hasPendingSettingsDrafts?.()) { ev.preventDefault(); ev.returnValue = T.t("未保存の変更があります"); } });
     document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => { A.readAll(); showTab(t.dataset.tab); }));
@@ -95,6 +96,10 @@
     $("#btnSample").addEventListener("click", () => A.transition("month", async () => { if (!T.SAMPLE_MONTH) return; if (!(await A.saveBeforeSwitch())) return; if (!confirm(T.t("サンプル（2026年11月）を読み込みます"))) return; state.rules = JSON.parse(JSON.stringify(T.DEFAULT_RULES)); state.meta = null; state.base = null; state.month = JSON.parse(JSON.stringify(T.SAMPLE_MONTH)); state.result = null; state.ui.doctor = 0; A.ensureMonth(state.month); A.clearUndo(); A.save(); renderAll(); showTab("input"); }));
     showTab("input");
     T.applyI18n();
+    // 設定タブを描けない設定で起動したことを、1 回知らせる（設定タブの中にも同じ知らせが出ている）
+    { const fail = A.settingsDrawFailure();
+      if (fail) A.toast(T.t("設定に、設定タブで表示できない値があります（{err}）。月の入力はそのまま残っています。設定タブの「詳細（JSONで直接編集）」で直して「JSONを反映」を押してください", { err: fail.message }));
+      else if (drawError) A.toast(T.t("処理に失敗しました: {err}", { err: drawError && drawError.message || drawError })); }
   }
 
   // デバッグ用（ブラウザのコンソールから状態を確認する。アプリの動作には使わない）

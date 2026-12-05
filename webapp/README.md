@@ -47,6 +47,7 @@
 5. 「3 結果」で検算（違反／固定指定により許容した条件）と集計を確認し、表題（確認版／確定版）を選ぶ。計算が成功すると自動でフォルダに保存し、当直表 docx と説明資料 HTML は版番号付きで追加される（上書きしない）。
 
 - 設定タブの「詳細（JSONで直接編集）」で編集を始めたあとに表の欄を確定したり、自動保存が別の版を取り込んだりして設定が変わると、「JSONを反映」は止まります。同じ値を確定し直しただけでも、設定の記録が整えられて変わることがあります。そのときは編集中の JSON を控えて「JSONの編集を破棄」を押し、最新の設定を元に編集し直してください（直前の変更を取り消す「元に戻す」で設定が編集開始時に戻る場合もありますが、常に使えるとは限りません）。
+- 設定に、設定タブの表に描けない値が入っていると（手で書いた JSON の間違いが残った保存など）、設定タブは表の代わりに知らせを出し、「詳細（JSONで直接編集）」を開いていまの設定を見せます。該当の項目を直して「JSONを反映」を押すと、表に戻ります。起動は止まらず、月の入力・計算・保存はそのまま使えます（計算は、保存されている設定をそのまま読みます）。ブラウザ内の保存は、直すまで書き換えません。
 
 ### 当月の履歴にだけ残る職員の整理
 
@@ -210,6 +211,8 @@ Python 参照実装でも `rule_states.period_charge: off` は対応済みです
 
 - `test_profile_text_preservation_dom_node.js` — Imported multilingual profile/shift/role labels and Unicode facility IDs survive unrelated edits and reload; explicit text edits keep existing normalization.
 
+- `test_list_settings_import_atomic_dom_node.js` — 設定タブが表に描けない形（一覧でない `composition`・`profile.shifts`、`{}` や数の `plugins_off`、一覧の中の `null`）を、設定の 3 つの入口・月データの読み込み・前月からの作成で、状態・ブラウザ内の保存・Undo を変える前に拒否することを、jsdom の本番 index.html で確認する（84 ケース。規則を使っていない設定、拒否のあとの編集、知らせの文、今は描ける書き方の対照を含む）。
+- `test_list_settings_merge_atomic_dom_node.js` — 同じ形を持つ相手の版を、共有フォルダの統合で採らないことを確認する（30 ケース。フォルダはメモリ上の代替）。
 - `test_month_shift_import_atomic_dom_node.js` — Whole-month external/folder adoption rejects unsupported shift definitions before replacing state, browser recovery data or Undo, including months with already expanded `duty_days`. Accepted missing/empty/partial definitions and repairable numeric-invalid settings remain raw. Static-authored candidate; not executed during preparation.
 
 - `test_profile_empty_ideal_preservation_dom_node.js` — 設定画面の読み戻しで未編集の人数目安を保持し、root の空文字（目安 1）を片側の勤務帯だけで編集・削除しても反対側を変えないことを、架空データの 50 ケースで確かめます。null・未指定・空配列・空 object の対照、反復読取、書き出し、保存再読込、Undo と編集フラグの解除、未編集帯の空コンテナや上限を超える目安の raw 保持を含みます（jsdom、実ブラウザではありません）。
@@ -224,6 +227,7 @@ Python 参照実装でも `rule_states.period_charge: off` は対応済みです
 - `../tools/test_report_next_oc_boundary.py` — Python の翌月固定との OC 連続減点について、CP-SAT の目的値と説明資料を架空データで照合する。
 - `test_rules_json_apply_guard_node.js` — 設定 JSON の草稿を残したまま一般設定を確定したあとに「JSONを反映」を押しても、確定した設定が草稿の古い値に戻らないことを最小要素で確認する。草稿を始めた時点の設定と反映直前の設定を比べ、違えば止めて設定・草稿・保存状態を残す。基準が分からないときも止める。保存を待ったあとの再確認、印の無い読込（従来どおり）、dataset の無い最小要素も対照する。
 - `test_rules_json_apply_guard_dom_node.js` — 同じ保護を jsdom の本番 index.html で確認する（重み・経験年数・規則の数値の確定、追加入力、無効な JSON、破棄の承諾と取消、設定の Undo、本文の戻し、繰り返し、表示言語の切替、プラグインの読み直し、表に出ない項目の取り込み、保存中の変更、印の無い読込）。
+- `test_settings_draw_failure_recovery_dom_node.js` — 設定タブを描けない設定が入った保存からの起動で、開始画面・タブ・月別条件の 3 画面・計算のボタンが動き、設定タブが知らせと JSON の欄を出し、JSON を直して反映すると表に戻ることを、jsdom の本番 index.html と style.css で確認する（19 ケース。規則に印を付けて描けなくなる場合、古い表を読み戻さないこと、対照を含む）。
 - `test_oc_shift_order_node.js` — 正順・逆順・夜勤だけを記載した設定で、OC 隣接の意味が同じことを確かめる静的作成の回帰候補（128ケース、準備時は未実行）。実 HiGHS の固定解、独立採点、検算、日英説明を照合し、月内・前月・翌月、勤務／OC、同日除外、非隣接除外、期間責任者の免除、連日必須の固定例外、規則なし、保存順の保持を含む。同期 solve 中は試験内の 300 秒タイマーが割り込めないため、単独・全件とも外側のプロセスタイムアウトを必須とし、時間超過は未完了として扱う。
 
 - `test_soft_cap_finite_node.js` — 合成データで pair_cap.max と days_off.max_extra の非数値・非有限値を計算前に拒否し、規則なし・空欄の既定値・従来の丸めを保持することを確認。正常値は組み込み HiGHS と独立採点を照合する。

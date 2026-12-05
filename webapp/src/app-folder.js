@@ -144,6 +144,7 @@
       // its errors. Validate peer shifts before changing state, the merge base or Undo,
       // just as whole-month adoption does. Keep raw settings and repairable numbers.
       T.normalizeShiftsOf(f.data.rules || state.rules);
+      if (f.data.rules) T.requireListSettings(f.data.rules); // 相手の設定が、設定タブに描けない形でないことも、採る前に確かめる
       theirs = T.normalizeMonth(JSON.parse(JSON.stringify(f.data.month)), f.data.rules || state.rules);
     } catch (e) { return null; }
     if (!A.isMonthObj(theirs) || A.tag(theirs) !== A.tag() || !A.isMonthObj(base) || A.tag(base) !== A.tag()) return null; // 相手・共通の元が同じ年月でなければ統合しない（別の月の中身を当てない）
@@ -860,7 +861,7 @@
     // 新しい月へ移すのは前月の翌月1日欄だけ。当月内に残る古い除外だけなら、月単体の作成も妨げない。
     const consent = consecutive ? roleLoadConsent(o, A.daysIn(y, mo) + 1) : null;
     if (consent && !confirmRoleLoad(o, consent)) return { error: T.t("読み込みを取り消しました") };
-    try { const clone = x => JSON.parse(JSON.stringify(x)); let rules2 = null, month2; if (shape.rules) { rules2 = clone(shape.rules); T.fillDefaultRules(rules2); }
+    try { const clone = x => JSON.parse(JSON.stringify(x)); let rules2 = null, month2; if (shape.rules) { rules2 = clone(shape.rules); T.requireListSettings(rules2); T.fillDefaultRules(rules2); } // 引き継ぐ設定も、描けない形は採る前に断る
       const R0 = state.rules; if (rules2) state.rules = rules2; try { month2 = A.fromPrevious({ rules: shape.rules, month: shape.month, result: shape.result }, ny, nm); } finally { state.rules = R0; }
       if (!A.isMonthObj(month2)) throw new Error(T.t("勤務表データではありません（year / month がありません）")); T.normalizeMonth(month2, rules2 || state.rules); // 作った月も採用する前に確かめる
       return { month: month2, rules: rules2 }; }
@@ -884,7 +885,7 @@
     const consent = roleLoadConsent(o);
     if (consent && !confirmRoleLoad(o, opts.roleConsent || consent, !!opts.roleConsent)) return false; // 確認付きの選択画面を経た場合だけ二重に聞かない
     // 型検査・既定値の補完・月の整形は複製の上で済ませ、成功したときだけ状態をまとめて差し替える（途中で失敗しても、読み込む前の設定・月・結果・改名の記録・統合の基準は変わらない）
-    let month2, rules2; try { const clone = x => JSON.parse(JSON.stringify(x)); rules2 = clone(rules || state.rules); T.fillDefaultRules(rules2);
+    let month2, rules2; try { const clone = x => JSON.parse(JSON.stringify(x)); rules2 = clone(rules || state.rules); if (rules) T.requireListSettings(rules2); T.fillDefaultRules(rules2); // 読み込む設定が、設定タブに描けない形なら断る（手元の設定を使う読み込みは、ここでは止めない）
       // normalizeMonth can suppress a Problem error while estimating the next day.
       // Reject unsupported shifts on the clone, before persistence or clearing Undo.
       T.normalizeShiftsOf(rules2); month2 = clone(month); T.normalizeMonth(month2, rules2); }

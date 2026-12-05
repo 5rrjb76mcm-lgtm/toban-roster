@@ -108,8 +108,11 @@ test('failed visible file can still be explicitly disabled',async()=>{
 for(const value of ['rules/absent.js','x',null,false,0,''])test('non-array import does not throw: '+JSON.stringify(value),()=>scenario(present,value,edit,undefined));
 test('non-array explicit disable keeps previous canonicalization',()=>scenario(present,'rules/absent.js',a=>a.change('[data-pon="rules/present.js"]',false),present));
 test('non-array explicit enable keeps previous canonicalization',()=>scenario(['x'],'x',a=>a.change('[data-pon="x"]',true),undefined));
-// Truthy noniterables already fail the renderer's new Set boundary; do not widen this patch.
+// Truthy noniterables still fail the renderer's new Set boundary. The settings tab reports it (an Error is returned, the notice
+// replaces the tables) instead of throwing; the value itself is not rewritten.
 for(const value of [7,{future:'opaque'}])test('existing noniterable render boundary: '+JSON.stringify(value),async()=>{
- const a=await makeApp();try{a.A.state.rules.plugins_off=value;assert.throws(()=>a.A.renderSettings(),/iterable/);}finally{a.dom.window.close();}
+ const a=await makeApp();try{a.A.state.rules.plugins_off=value;let r;assert.doesNotThrow(()=>{r=a.A.renderSettings();});
+  assert(r instanceof a.w.Error);assert.match(r.cause.message,/iterable/);assert.strictEqual(a.w.document.querySelector('#settingsDrawFail').hidden,false);
+  assert.deepStrictEqual(clone(a.A.state.rules.plugins_off),value);}finally{a.dom.window.close();}
 });
 (async()=>{assert.equal(cases.length,EXPECTED_CASES);for(const c of cases){try{await c.fn();passed++;console.log('PASS '+c.name);}catch(e){failed++;console.error('FAIL '+c.name,e);}}completed=true;clearTimeout(watchdog);console.log(`plug-in preservation: ${passed} passed, ${failed} failed, ${cases.length} total`);if(failed)process.exitCode=1;})().catch(e=>{console.error(e);process.exitCode=1;});
